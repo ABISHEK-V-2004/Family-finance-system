@@ -1,0 +1,131 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      # ---------- CORS ----------
+      # CORS is handled ONLY here, at the gateway - not on any backend
+      # service. The gateway is the single browser-facing origin, so it's
+      # the only layer that should be adding Access-Control-Allow-Origin.
+      # (An earlier version of this config also had CORS configured on
+      # each backend service, for Swagger UI's "Execute" button, which
+      # calls a service's own port directly, bypassing the gateway. That
+      # caused the header to be added twice for gateway-routed requests -
+      # once here, once by the backend - which browsers reject outright.
+      # Trade-off: Swagger's "Execute" button on an individual service's
+      # own Swagger page, e.g. localhost:8081/swagger-ui.html, will hit
+      # its own CORS wall again since that call bypasses the gateway
+      # entirely. Test those operations via the aggregated gateway
+      # Swagger UI at localhost:8080/swagger-ui.html instead, or a REST
+      # client like Postman, which isn't subject to browser CORS at all.)
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: true
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        # ---------- Auth Service ----------
+        - id: auth-service
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/auth/**
+        - id: auth-service-docs
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/auth-service/v3/api-docs/**
+          filters:
+            - RewritePath=/auth-service/v3/api-docs(?<segment>.*), /v3/api-docs${segment}
+
+        # ---------- Family Service ----------
+        - id: family-service
+          uri: lb://FAMILY-SERVICE
+          predicates:
+            - Path=/api/family/**
+        - id: family-service-docs
+          uri: lb://FAMILY-SERVICE
+          predicates:
+            - Path=/family-service/v3/api-docs/**
+          filters:
+            - RewritePath=/family-service/v3/api-docs(?<segment>.*), /v3/api-docs${segment}
+
+        # ---------- Transaction Service ----------
+        - id: transaction-service
+          uri: lb://TRANSACTION-SERVICE
+          predicates:
+            - Path=/api/transaction/**
+        - id: transaction-service-docs
+          uri: lb://TRANSACTION-SERVICE
+          predicates:
+            - Path=/transaction-service/v3/api-docs/**
+          filters:
+            - RewritePath=/transaction-service/v3/api-docs(?<segment>.*), /v3/api-docs${segment}
+
+        # ---------- Finance Service ----------
+        - id: finance-service
+          uri: lb://FINANCE-SERVICE
+          predicates:
+            - Path=/api/finance/**
+        - id: finance-service-docs
+          uri: lb://FINANCE-SERVICE
+          predicates:
+            - Path=/finance-service/v3/api-docs/**
+          filters:
+            - RewritePath=/finance-service/v3/api-docs(?<segment>.*), /v3/api-docs${segment}
+
+        # ---------- Report Service ----------
+        - id: report-service
+          uri: lb://REPORT-SERVICE
+          predicates:
+            - Path=/api/report/**
+        - id: report-service-docs
+          uri: lb://REPORT-SERVICE
+          predicates:
+            - Path=/report-service/v3/api-docs/**
+          filters:
+            - RewritePath=/report-service/v3/api-docs(?<segment>.*), /v3/api-docs${segment}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+  instance:
+    prefer-ip-address: true
+
+# Same secret must be shared with every downstream service - Auth Service
+# signs the token, every other service (and this gateway) verifies it.
+jwt:
+  secret: ${JWT_SECRET:ZmFtaWx5LWZpbmFuY2Utc3VwZXItc2VjcmV0LWtleS1jaGFuZ2UtbWUtaW4tcHJvZC0yMDI2}
+  expiration-ms: 3600000
+  refresh-expiration-ms: 604800000
+
+# ---------- Centralized Swagger UI (Requirement 2) ----------
+# http://localhost:8080/swagger-ui.html aggregates every service's
+# /v3/api-docs (proxied above) into one dropdown of API groups.
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: Auth Service
+        url: /auth-service/v3/api-docs
+      - name: Family Service
+        url: /family-service/v3/api-docs
+      - name: Transaction Service
+        url: /transaction-service/v3/api-docs
+      - name: Finance Service
+        url: /finance-service/v3/api-docs
+      - name: Report Service
+        url: /report-service/v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
